@@ -1,0 +1,176 @@
+STATE-01: Offline Code Judge — Project & Execution State
+========================================================
+Date: 2025-01-XX (post-Phase-B implementation)
+
+1. OVERVIEW
+-----------
+A local, single-user code judge system. Users solve programming problems,
+submit code in Python/JavaScript/Go, and get per-test-case verdicts.
+No authentication — single default user (id=1).
+
+Stack: Go 1.22 backend · PostgreSQL 16 · React 19 + Vite 8 + TypeScript frontend
+Deployment: Docker Compose (3 containers)
+
+2. INFRASTRUCTURE STATE
+-----------------------
+Container                        State     Port Mapping
+offline-code-judge-db-1          running   25102 → 5432   (healthy)
+offline-code-judge-backend-1     running   25101 → 25101
+offline-code-judge-frontend-1    running   25103 → 25103
+
+All three services build and start successfully via `docker compose up --build`.
+Database is initialized on first run via init.sql + seed.sql mounted as
+docker-entrypoint-initdb.d scripts. Backend waits for db health before starting.
+Frontend proxies /api requests to backend via Vite dev server.
+
+Port plan: 25104 reserved for future sandbox container.
+
+3. DATABASE STATE
+-----------------
+7 tables: users, problems, test_cases, submissions, submission_results,
+          paths, path_nodes
+Indexes on: submissions(problem_id), submissions(user_id),
+            submission_results(submission_id), test_cases(problem_id),
+            path_nodes(path_id)
+Seed data: 5 problems (Two Sum, FizzBuzz, Reverse String, Valid Parentheses,
+           Maximum Subarray), each with visible + hidden test cases.
+           1 learning path "Beginner Basics" with 3 problems.
+           1 default user (id=1).
+
+4. BACKEND STATE (Go)
+---------------------
+Entry:     main.go (95 lines) — HTTP server, CORS, graceful shutdown
+Model:     model/model.go (79 lines) — Problem, TestCase, Submission,
+           SubmissionResult, Path, PathNode, ExecResult, Limits
+Repos:     repository/problem.go (108), submission.go (144), path.go (81)
+           Full CRUD + test-case queries, progress/activity aggregation
+Executor:  executor/executor.go (7) + local.go (134)
+           LocalExecutor — runs code via os/exec with context timeout
+           Languages: python3, node, go (compiles then runs)
+Queue:     queue/queue.go (52) — channel-based job queue, 2 workers
+Judge:     judge/judge.go (141) — runs all test cases, normalizes output,
+           aggregates status (accepted/wrong_answer/time_limit/runtime_error/
+           compile_error)
+API:       api/router.go (47), problem.go (160), submission.go (106),
+           path.go (57), progress.go (20), helpers.go (16)
+
+Endpoints:
+  GET    /api/health
+  GET    /api/problems              — list (optional ?difficulty= filter)
+  POST   /api/problems              — create
+  GET    /api/problems/{id}         — detail (includes test cases)
+  PUT    /api/problems/{id}         — update
+  DELETE /api/problems/{id}         — delete
+  GET    /api/problems/{id}/test-cases  — list test cases
+  POST   /api/problems/{id}/test-cases  — create test case
+  POST   /api/submissions           — submit code (async judging)
+  GET    /api/submissions/{id}      — get submission + results
+  GET    /api/problems/{id}/submissions — list submissions for problem
+  GET    /api/paths                 — list paths
+  POST   /api/paths                 — create path
+  GET    /api/paths/{id}            — detail with nodes and solved status
+  GET    /api/progress              — solved count, total, activity heatmap
+
+Build: `go build ./...` passes with zero errors.
+Total backend Go: ~1,270 lines
+
+5. FRONTEND STATE (React + TypeScript)
+--------------------------------------
+Entry:     main.tsx (16) — BrowserRouter + Radix Theme (dark, violet)
+Routing:   App.tsx (51) — nav bar + Routes for /, /problems/:id, /paths, /dashboard
+Types:     types/index.ts (73) — Problem, TestCase, Submission, SubmissionResult,
+           SubmissionDetail, PathSummary, PathNode, PathDetail, Progress
+API:       api/client.ts (46) — axios, all REST calls
+Stores:    stores/problemStore.ts (48) — problems list, filter, current problem
+           stores/editorStore.ts (76) — language, code, submit, poll results
+Pages:     pages/ProblemList.tsx (71) — filterable problem table
+           pages/ProblemPage.tsx (127) — split layout, Monaco editor, output
+           pages/Dashboard.tsx (76) — solved stats, activity heatmap
+           pages/PathsPage.tsx (72) — learning paths with progress
+Components: components/OutputPanel.tsx (30) — submission status badge
+            components/TestResults.tsx (55) — per-test-case result cards
+
+Styling: TailwindCSS v4 via @tailwindcss/vite plugin, Radix UI Themes.
+Build: `npx tsc --noEmit` passes with zero errors.
+Total frontend TS/TSX: ~715 lines
+
+6. CONFIGURATION FILES
+----------------------
+docker-compose.yml (45 lines) — 3 services, pgdata volume, port mappings
+src/backend/Dockerfile (23) — multi-stage: Go builder → runtime with python3/node/go
+src/frontend/Dockerfile (9) — Node 22 Alpine, npm ci, vite dev server
+src/frontend/vite.config.ts (17) — react + tailwind plugins, port, /api proxy
+src/database/init.sql (74) — schema DDL
+src/database/seed.sql (145) — sample data
+
+7. VERIFIED FUNCTIONALITY
+-------------------------
+✓ Docker Compose builds all images without errors
+✓ All 3 containers start and remain healthy
+✓ Database initializes schema and seed data
+✓ Backend connects to database, starts 2 queue workers
+✓ GET /api/health returns {"status":"ok"}
+✓ GET /api/problems returns 5 seeded problems
+✓ GET /api/paths returns 1 seeded path
+✓ Frontend Vite dev server starts on port 25103
+✓ Go build passes (`go build ./...`)
+✓ TypeScript type-check passes (`npx tsc --noEmit`)
+
+8. KNOWN GAPS & ISSUES
+-----------------------
+- Code execution runs unsandboxed (os/exec directly) — no resource isolation
+- No rate limiting on API endpoints
+- No input validation beyond basic JSON parsing
+- No error recovery if queue workers panic
+- Hidden test cases exist in DB but no logic to hide output from user response
+- No HTTPS or security headers
+- No logging beyond Go's default log package
+- No test suite (unit or integration)
+- Frontend has no error boundaries
+- Monaco editor language defaults may not match backend language identifiers
+- No code length limits enforced
+- No persistent submission result caching
+- Activity heatmap data format not verified end-to-end  
+
+9. FILE INVENTORY (2,347 total lines)
+--------------------------------------
+Backend (Go):
+  src/backend/main.go                      95
+  src/backend/model/model.go               79
+  src/backend/repository/problem.go       108
+  src/backend/repository/submission.go    144
+  src/backend/repository/path.go           81
+  src/backend/executor/executor.go          7
+  src/backend/executor/local.go           134
+  src/backend/queue/queue.go               52
+  src/backend/judge/judge.go              141
+  src/backend/api/router.go                47
+  src/backend/api/problem.go              160
+  src/backend/api/submission.go           106
+  src/backend/api/path.go                  57
+  src/backend/api/progress.go              20
+  src/backend/api/helpers.go               16
+
+Database (SQL):
+  src/database/init.sql                    74
+  src/database/seed.sql                   145
+
+Frontend (TypeScript/React):
+  src/frontend/src/main.tsx                16
+  src/frontend/src/App.tsx                 51
+  src/frontend/src/types/index.ts          73
+  src/frontend/src/api/client.ts           46
+  src/frontend/src/stores/problemStore.ts  48
+  src/frontend/src/stores/editorStore.ts   76
+  src/frontend/src/pages/ProblemList.tsx    71
+  src/frontend/src/pages/ProblemPage.tsx   127
+  src/frontend/src/pages/Dashboard.tsx     76
+  src/frontend/src/pages/PathsPage.tsx     72
+  src/frontend/src/components/OutputPanel.tsx  30
+  src/frontend/src/components/TestResults.tsx  55
+
+Config:
+  docker-compose.yml                       45
+  src/backend/Dockerfile                   23
+  src/frontend/Dockerfile                   9
+  src/frontend/vite.config.ts              17

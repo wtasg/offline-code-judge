@@ -1,0 +1,45 @@
+TODO: Plan-03 Implementation Tracker
+=====================================
+Phase 1: DB-backed template caching
+Phase 2: Platform-managed solve() input API
+
+Legend: [ ] not started | [>] in progress | [x] done
+
+PHASE 1 — Template Caching
+---------------------------
+[x] 1.1  DB migration: 003_problem_templates.sql + added to init.sql
+[x] 1.2  Backend model: ProblemTemplate struct in model/model.go
+[x] 1.3  Backend model: InterfaceSpec types internal to wrapper package
+[x] 1.4  Repository: ListTemplates, GetTemplate, UpsertTemplate, DeleteTemplate
+[x] 1.5  API: templates[] included in GET /api/problems/{id} response
+[x] 1.6  API: PUT  /api/problems/{id}/templates/{language}
+[x] 1.7  API: GET  /api/problems/{id}/templates
+[x] 1.8  API: DELETE /api/problems/{id}/templates/{language}
+[x] 1.9  Frontend types: ProblemTemplate added to types/index.ts
+[x] 1.10 Frontend api/client: getProblem updated, getProblemTemplates/upsertProblemTemplate added
+[x] 1.11 Frontend editorStore: loadTemplates action, setLanguage uses per-problem template
+[x] 1.12 Frontend ProblemPage: calls loadTemplates on problem load
+[x] 1.13 Seed: templates.sql seeds 4 languages x 5 problems; problems 1-5 updated to platform_wrapper
+
+PHASE 2 — Platform-managed Input (solve contract)
+--------------------------------------------------
+[x] 2.1  interface_json schema standardized: function_name, arguments[], return, input_mode
+[x] 2.2  Internal types in wrapper/wrapper.go: interfaceSpec, argSpec, returnSpec
+[x] 2.3  wrapper/ package with Generate(language, userCode, ifaceJSON) -> string
+[x] 2.4  Python wrapper generator (pythonParseExpr + pythonPrintResult)
+[x] 2.5  JavaScript wrapper generator (jsParseExpr + jsPrintResult) — also covers TS v6
+[x] 2.6  Go wrapper generator (goParseCode + goPrintResult) — comprehensive stdlib suppression
+[x] 2.7  TypeScript v6: same JS generator + tsx executor (fixed from node)
+[x] 2.8  Executor: tsx for typescript_v6 (was node)
+[x] 2.9  Judge: wrapper.Generate called per test-case before executor.Execute
+[x] 2.10 Frontend: getSignatureHint() shown in toolbar between language picker and Submit
+[x] 2.11 Content: descriptions for problems 1-5 rewritten to solve() style in templates.sql
+[x] 2.12 API verified live: problem 1 returns 4 templates + input_mode=platform_wrapper
+
+VERIFICATION
+------------
+[x] V.1  go build ./... passes (zero errors)
+[x] V.2  tsc --noEmit passes (zero errors)
+[x] V.3  docker compose up --build succeeds (all 3 containers healthy)
+[x] V.4  API smoke test: GET /api/problems/1 returns templates for go/js/python/ts_v6
+[ ] V.5  Manual test: submit solve() code for one problem in each language

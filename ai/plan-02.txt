@@ -1,0 +1,368 @@
+PLAN-02: Next Steps — Building, Stability, Reliability, Security, Performance,
+              Local Analytics, Admin App, Audit Logs
+==============================================================================
+
+This plan covers improvements to the existing MVP codebase. Each section is
+ordered by priority within its domain. Items marked [critical] should be done
+before any public/shared use. Items marked [important] significantly improve
+quality. Items marked [nice] add polish.
+
+═══════════════════════════════════════════════════════════════════════════════
+A. BUILDING & DEVELOPMENT WORKFLOW
+═══════════════════════════════════════════════════════════════════════════════
+
+A1. [important] Production frontend build
+    - Add multi-stage Dockerfile: npm run build → nginx/caddy serving static
+    - Replace Vite dev server proxy with proper reverse proxy config
+    - Add gzip/brotli compression for JS/CSS assets
+    - Env-based API URL config (not hardcoded proxy)
+
+A2. [important] Backend hot-reload in dev
+    - Add air (cosmtrek/air) for Go live reload during development
+    - Separate dev and prod Docker Compose files (docker-compose.override.yml)
+
+A3. [important] Makefile / Taskfile
+    - Consolidate common commands: build, test, lint, migrate, seed, up, down
+    - Add `make lint` with golangci-lint and eslint
+    - Add `make fmt` with gofumpt and prettier
+
+A4. [nice] CI pipeline (GitHub Actions or local script)
+    - Run go vet, go test, golangci-lint
+    - Run tsc --noEmit, eslint
+    - Build Docker images
+    - Run integration tests against docker compose stack
+
+A5. [nice] Go module tidying
+    - Run go mod tidy, verify go.sum
+    - Pin dependency versions explicitly
+
+═══════════════════════════════════════════════════════════════════════════════
+B. STABILITY
+═══════════════════════════════════════════════════════════════════════════════
+
+B1. [critical] Panic recovery in queue workers
+    - Wrap worker goroutines with recover() to prevent single submission crash
+      from killing the entire worker pool
+    - Log panics with full stack trace
+
+B2. [critical] Graceful shutdown for queue
+    - On SIGTERM/SIGINT, stop accepting new jobs
+    - Wait for in-flight submissions to complete (with deadline)
+    - Close database pool after workers drain
+
+B3. [important] Database connection resilience
+    - Configure pgxpool min/max connections, health check period
+    - Add retry logic for transient connection failures
+    - Add connection pool metrics logging
+
+B4. [important] Frontend error boundaries
+    - Add React error boundaries around route components
+    - Show user-friendly error state instead of blank page
+    - Add global unhandled promise rejection handler
+
+B5. [important] API error consistency
+    - Standardize error response format: { "error": "message", "code": "..." }
+    - Return proper HTTP status codes (400 for bad input, 404, 409, 500)
+    - Never leak internal error details to client
+
+B6. [nice] Health check improvements
+    - /api/health should check database connectivity
+    - /api/health should check queue worker status
+    - Add readiness vs liveness probe distinction for container orchestration
+
+═══════════════════════════════════════════════════════════════════════════════
+C. RELIABILITY
+═══════════════════════════════════════════════════════════════════════════════
+
+C1. [critical] Unit tests for judge logic
+    - Test output normalization (trailing whitespace, newlines)
+    - Test status aggregation (one fail → wrong_answer, etc.)
+    - Test timeout handling
+    - Test compile error detection
+
+C2. [important] Repository integration tests
+    - Use testcontainers-go or a test database
+    - Test all CRUD operations, edge cases (delete with submissions, etc.)
+    - Test concurrent submission creation
+
+C3. [important] API handler tests
+    - Test request validation
+    - Test error responses
+    - Test submission lifecycle (create → poll → get results)
+
+C4. [important] Frontend component tests
+    - Add vitest + testing-library/react
+    - Test stores (problemStore, editorStore) with mock API
+    - Test key user flows: submit code, see results, filter problems
+
+C5. [important] Database migrations
+    - Replace init.sql with versioned migrations (golang-migrate or goose)
+    - Separate schema migrations from seed data
+    - Add rollback support
+
+C6. [nice] End-to-end tests
+    - Playwright or Cypress against running docker compose stack
+    - Test: browse problems → select → write code → submit → see verdict
+
+═══════════════════════════════════════════════════════════════════════════════
+D. SECURITY
+═══════════════════════════════════════════════════════════════════════════════
+
+D1. [critical] Sandboxed code execution
+    - Run user code in isolated container (gVisor/nsjail/bubblewrap)
+    - Restrict: network access, filesystem (read-only except /tmp), syscalls
+    - Enforce memory limits via cgroups
+    - Enforce CPU time limits
+    - Drop all Linux capabilities
+    - Use dedicated sandbox container on port 25104
+
+D2. [critical] Input validation & sanitization
+    - Validate code length (max chars, e.g. 50KB)
+    - Validate language enum (only accepted values)
+    - Validate problem fields (title length, difficulty enum)
+    - Sanitize all user input before database insertion (SQL injection is
+      handled by pgx parameterized queries, but validate business rules)
+
+D3. [critical] Rate limiting
+    - Limit submission rate per time window (e.g. 10/minute)
+    - Limit API requests overall (e.g. 100/minute)
+    - Use in-memory token bucket (no need for Redis in single-user mode)
+
+D4. [important] Security headers
+    - Add middleware: X-Content-Type-Options, X-Frame-Options,
+      Content-Security-Policy, Referrer-Policy, Permissions-Policy
+    - Disable server header / version disclosure
+
+D5. [important] Filesystem cleanup hardening
+    - Verify temp directory cleanup on all exit paths (including panics)
+    - Use unique temp dir per execution (already done, verify)
+    - Set restrictive permissions on temp dirs (0700)
+
+D6. [important] CORS tightening
+    - In production, restrict AllowedOrigins to actual frontend origin only
+    - Remove wildcard patterns
+
+D7. [nice] Dependency vulnerability scanning
+    - Add govulncheck for Go dependencies
+    - Add npm audit for frontend dependencies
+    - Run in CI pipeline
+
+═══════════════════════════════════════════════════════════════════════════════
+E. PERFORMANCE
+═══════════════════════════════════════════════════════════════════════════════
+
+E1. [important] Concurrent test case execution
+    - Run test cases in parallel within a submission (configurable concurrency)
+    - Short-circuit on first failure (optional, user-configurable)
+
+E2. [important] Database query optimization
+    - Add missing indexes based on query patterns (e.g. submissions by status)
+    - Use prepared statements for frequently-called queries
+    - Profile slow queries with pg_stat_statements
+
+E3. [important] Frontend bundle optimization
+    - Code-split Monaco editor (lazy load on problem page only)
+    - Lazy-load route components with React.lazy + Suspense
+    - Analyze bundle size with rollup-plugin-visualizer
+
+E4. [nice] Submission result caching
+    - Cache recent submission results in memory (LRU, size-bounded)
+    - Avoid repeated DB reads during polling
+
+E5. [nice] Database connection pooling tuning
+    - Benchmark with different pool sizes
+    - Configure based on expected concurrent submissions
+
+E6. [nice] Static asset caching
+    - Configure proper Cache-Control headers for JS/CSS bundles
+    - Use content-hash filenames (Vite already does this in production build)
+
+═══════════════════════════════════════════════════════════════════════════════
+F. LOCAL ANALYTICS
+═══════════════════════════════════════════════════════════════════════════════
+
+F1. [important] Analytics data model
+    New tables:
+      analytics_events (id, event_type, entity_type, entity_id, metadata JSONB,
+                        created_at)
+      daily_stats (date, problems_attempted, problems_solved, submissions_count,
+                   avg_time_ms, languages JSONB)
+
+F2. [important] Backend analytics endpoints
+    GET /api/analytics/overview
+      — total problems solved, total submissions, streak days, avg solve time
+    GET /api/analytics/activity?range=30d|90d|1y|all
+      — daily submission counts, solve counts
+    GET /api/analytics/languages
+      — submission count breakdown by language
+    GET /api/analytics/difficulty
+      — solved/attempted breakdown by difficulty
+    GET /api/analytics/problems/{id}/stats
+      — per-problem: attempts, avg time, best time, language distribution
+
+F3. [important] Analytics dashboard page
+    - New /analytics route
+    - Charts: submissions over time (line), language distribution (pie/donut),
+      difficulty progress (stacked bar), solve time trends
+    - Use a lightweight chart library: recharts or chart.js
+    - Current streak counter, longest streak
+    - Time-range filter (7d, 30d, 90d, all)
+
+F4. [nice] Problem difficulty analytics
+    - Track per-problem: first-attempt success rate, average attempts to solve
+    - Suggest difficulty adjustment if actual success rate differs from label
+
+F5. [nice] Export analytics
+    - Export submission history as CSV/JSON
+    - Export progress report as PDF (optional)
+
+═══════════════════════════════════════════════════════════════════════════════
+G. ADMIN APP
+═══════════════════════════════════════════════════════════════════════════════
+
+G1. [important] Admin layout & navigation
+    - New /admin route prefix with distinct layout
+    - Side navigation: Problems, Test Cases, Paths, Submissions, Analytics, Audit Log
+    - Breadcrumb navigation
+
+G2. [important] Problem management
+    - Table view of all problems with sort/filter/search
+    - Create/edit problem form: title, description (markdown preview),
+      difficulty, constraints JSON, limits JSON, interface JSON
+    - Inline test case editor: add/edit/delete test cases per problem
+    - Mark test cases as visible/hidden
+    - Bulk import problems from JSON file
+
+G3. [important] Path management
+    - Create/edit paths with drag-and-drop problem ordering
+    - Preview path with solved status
+    - Delete path (with confirmation)
+
+G4. [important] Submission browser
+    - Table of all submissions with filters: problem, status, language, date range
+    - View submission detail: code, test results, timing
+    - Re-judge submission (re-queue for execution)
+    - Bulk re-judge (e.g. all submissions for a modified problem)
+
+G5. [nice] System status dashboard
+    - Queue depth, worker count, active executions
+    - Database connection pool stats
+    - Recent errors/panics log
+    - Uptime, last restart
+
+G6. [nice] Problem import/export
+    - Export all problems + test cases as JSON archive
+    - Import from JSON archive (merge or replace)
+    - Format compatible with common competitive programming formats
+
+═══════════════════════════════════════════════════════════════════════════════
+H. AUDIT LOGS
+═══════════════════════════════════════════════════════════════════════════════
+
+H1. [critical] Audit log data model
+    New table:
+      audit_logs (
+        id BIGSERIAL PRIMARY KEY,
+        timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        user_id INT REFERENCES users(id),
+        action VARCHAR(50) NOT NULL,      -- e.g. 'submit_code', 'view_problem'
+        entity_type VARCHAR(50),          -- e.g. 'problem', 'submission', 'path'
+        entity_id INT,
+        detail JSONB,                     -- action-specific metadata
+        ip_address VARCHAR(45),
+        user_agent TEXT
+      )
+    Index on: (timestamp), (action), (entity_type, entity_id)
+
+H2. [critical] Backend audit middleware
+    - Middleware or helper that logs every API request/response
+    - Capture: timestamp, user_id (hardcoded 1 for now), action, entity,
+      request method/path, response status, duration_ms
+    - Write audit log asynchronously (buffered channel → batch insert)
+      to avoid slowing down request handling
+
+H3. [critical] Audited user paths (all user-facing actions)
+    Actions to log:
+    - PROBLEM: view_problem_list, view_problem, filter_problems
+    - SUBMISSION: submit_code, view_submission, poll_submission
+    - PATH: view_paths, view_path
+    - DASHBOARD: view_dashboard, view_progress
+    - ADMIN: create_problem, update_problem, delete_problem,
+             create_test_case, create_path, rejudge_submission
+    - ANALYTICS: view_analytics, export_data
+    - SYSTEM: app_start, app_shutdown
+
+H4. [important] Audit log API endpoints
+    GET /api/admin/audit-logs
+      — paginated list with filters: action, entity_type, date range
+    GET /api/admin/audit-logs/stats
+      — action frequency, peak usage times, most viewed problems
+    GET /api/admin/audit-logs/export
+      — download as CSV or JSON
+
+H5. [important] Audit log viewer in admin app
+    - Filterable/searchable table of audit events
+    - Click to expand detail JSON
+    - Timeline/chart view of activity over time
+    - Quick filters: "errors only", "submissions only", "admin actions"
+
+H6. [nice] Audit log retention
+    - Configurable retention period (e.g. 90 days)
+    - Background job to archive/delete old logs
+    - Compressed export before deletion
+
+═══════════════════════════════════════════════════════════════════════════════
+I. IMPLEMENTATION ORDER
+═══════════════════════════════════════════════════════════════════════════════
+
+Recommended execution phases:
+
+Phase 1 — Harden (critical stability + security)
+  B1 Panic recovery in workers
+  B2 Graceful shutdown for queue
+  D2 Input validation
+  D3 Rate limiting
+  H1 Audit log table
+  H2 Audit middleware
+  H3 All user path logging
+
+Phase 2 — Test & Build
+  C1 Unit tests for judge
+  C2 Repository integration tests
+  C3 API handler tests
+  A1 Production frontend build
+  A3 Makefile/Taskfile
+  B5 API error consistency
+
+Phase 3 — Analytics & Admin
+  F1 Analytics data model
+  F2 Analytics endpoints
+  F3 Analytics dashboard
+  G1 Admin layout
+  G2 Problem management
+  G3 Path management
+  G4 Submission browser
+  H4 Audit log API
+  H5 Audit log viewer
+
+Phase 4 — Performance & Polish
+  E1 Concurrent test execution
+  E3 Frontend bundle optimization
+  D1 Sandboxed execution (biggest single effort)
+  B3 Database connection resilience
+  B4 Frontend error boundaries
+  C5 Database migrations
+
+Phase 5 — Nice-to-haves
+  A2 Backend hot-reload
+  A4 CI pipeline
+  B6 Health check improvements
+  D7 Dependency scanning
+  F4 Difficulty analytics
+  F5 Export analytics
+  G5 System status dashboard
+  G6 Problem import/export
+  H6 Audit log retention
+  E4-E6 Caching and tuning
+  C4 Frontend tests
+  C6 E2E tests

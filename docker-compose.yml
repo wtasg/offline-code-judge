@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:16-alpine
+    ports:
+      - "25102:5432"
+    environment:
+      POSTGRES_USER: judge
+      POSTGRES_PASSWORD: judge
+      POSTGRES_DB: code_judge
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./src/database/init.sql:/docker-entrypoint-initdb.d/01-init.sql
+      - ./src/database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql
+      - ./src/database/problems.sql:/docker-entrypoint-initdb.d/03-problems.sql
+      - ./src/database/templates.sql:/docker-entrypoint-initdb.d/04-templates.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U judge -d code_judge"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: ./src/backend
+      dockerfile: Dockerfile
+    ports:
+      - "25101:25101"
+    environment:
+      DATABASE_URL: "postgres://judge:judge@db:5432/code_judge?sslmode=disable"
+      PORT: "25101"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./src/frontend
+      dockerfile: Dockerfile
+    ports:
+      - "25103:25103"
+    environment:
+      VITE_API_URL: "http://localhost:25101"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:

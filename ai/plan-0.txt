@@ -1,0 +1,447 @@
+# Local Code Judge System — Implementation Plan
+
+## 0. Overview
+
+A self-hosted offline code judge system with:
+
+* Backend: Go (port 25101)
+* Database: PostgreSQL (port 25102)
+* Frontend: Vite + React + Radix UI + Zustand + TailwindCSS (port 25103)
+* Optional Execution Sandbox: gVisor / Firecracker service (port 25104)
+
+Primary capabilities:
+
+* Problem management (CRUD, paths, constraints)
+* Code execution (multi-language)
+* Test evaluation (visible + hidden)
+* Metrics collection (time, memory)
+* User progress tracking and analytics
+
+---
+
+## 1. High-Level Architecture
+
+```
+Frontend (25103)
+   ↓
+Backend API (25101)
+   ↓
+Queue (in-memory / Redis)
+   ↓
+Worker (embedded or separate)
+   ↓
+Execution Engine (25104 optional)
+   ↓
+PostgreSQL (25102)
+```
+
+---
+
+## 2. Service Responsibilities
+
+### 2.1 Backend (Go) — Port 25101
+
+Responsibilities:
+
+* REST API
+* Authentication (optional initially)
+* Problem management
+* Submission handling
+* Queue management
+* Result aggregation
+
+Modules:
+
+* `api/` → HTTP handlers
+* `service/` → business logic
+* `repository/` → DB access
+* `judge/` → submission orchestration
+* `queue/` → job dispatching
+* `executor_client/` → optional sandbox communication
+
+---
+
+### 2.2 Database (PostgreSQL) — Port 25102
+
+Core Tables:
+
+#### users
+
+```
+id
+username
+created_at
+```
+
+#### problems
+
+```
+id
+title
+description
+difficulty
+constraints_json
+limits_json
+interface_json
+created_at
+```
+
+#### test_cases
+
+```
+id
+problem_id
+input
+output
+is_hidden
+```
+
+#### submissions
+
+```
+id
+user_id
+problem_id
+language
+code
+status
+time_ms
+memory_kb
+created_at
+```
+
+#### submission_results
+
+```
+id
+submission_id
+test_case_id
+status
+time_ms
+memory_kb
+stdout
+stderr
+```
+
+#### paths
+
+```
+id
+name
+description
+```
+
+#### path_nodes
+
+```
+id
+path_id
+problem_id
+order_index
+```
+
+---
+
+### 2.3 Frontend — Port 25103
+
+Stack:
+
+* React (Vite)
+* Zustand (state)
+* Radix UI (components)
+* TailwindCSS (styling)
+* Monaco Editor (code editing)
+
+Core Views:
+
+#### 1. Problem Explorer
+
+* list + filters
+* tags + difficulty
+* path navigation
+
+#### 2. Problem Page
+
+* description
+* constraints
+* editor
+* run / submit
+* output panel
+
+#### 3. Submission Results
+
+* per test breakdown
+* runtime + memory
+
+#### 4. Progress Dashboard
+
+* solved problems
+* streaks
+* heatmap
+
+---
+
+### 2.4 Execution Engine (Optional) — Port 25104
+
+Separate process for isolation.
+
+Responsibilities:
+
+* receive execution request
+* run code in sandbox
+* enforce limits
+* return results
+
+Communication:
+
+* HTTP or gRPC
+
+Request:
+
+```
+{
+  language,
+  code,
+  input,
+  time_limit,
+  memory_limit
+}
+```
+
+Response:
+
+```
+{
+  stdout,
+  stderr,
+  exit_code,
+  time_ms,
+  memory_kb
+}
+```
+
+---
+
+## 3. Execution Strategy
+
+### Phase 1 (MVP)
+
+* Local execution via `os/exec`
+* Use:
+
+  * temp directories
+  * `ulimit`
+  * timeout via context
+
+### Phase 2
+
+* Move execution to port 25104
+* Add:
+
+  * gVisor OR Firecracker
+  * strict isolation
+
+---
+
+## 4. Language Support
+
+| Language   | Strategy                   |
+| ---------- | -------------------------- |
+| Go         | `go build` → run binary    |
+| Python     | `python3 file.py`          |
+| JavaScript | `node file.js`             |
+| TypeScript | compile → run OR `ts-node` |
+
+---
+
+## 5. Submission Flow
+
+1. User submits code
+2. Backend:
+
+   * validates request
+   * stores submission
+   * pushes job to queue
+3. Worker:
+
+   * fetches submission
+   * loads test cases
+   * executes code
+4. For each test:
+
+   * run program
+   * capture stdout/stderr
+   * measure time + memory
+5. Compare output
+6. Store results
+7. Return aggregated response
+
+---
+
+## 6. Problem Definition Format
+
+Stored as JSON/YAML:
+
+```
+constraints:
+  n:
+    min: 1
+    max: 100000
+
+limits:
+  time_ms: 1000
+  memory_mb: 128
+
+comparison:
+  type: whitespace
+
+tests:
+  visible: [...]
+  hidden: [...]
+```
+
+---
+
+## 7. Queue Design
+
+### MVP
+
+* Go channel-based queue
+
+### Scalable Option
+
+* Redis queue
+
+Job structure:
+
+```
+{
+  submission_id
+}
+```
+
+---
+
+## 8. Metrics Collection
+
+### Time
+
+* `time.Now()` before/after
+* OR `/usr/bin/time`
+
+### Memory
+
+* `/usr/bin/time -v`
+* OR cgroups (later)
+
+---
+
+## 9. Frontend State (Zustand)
+
+Stores:
+
+* current problem
+* editor code
+* submission results
+* user progress
+
+---
+
+## 10. Feature Roadmap
+
+### Phase 1 (Core MVP)
+
+* problem CRUD
+* code execution
+* visible test evaluation
+* stdout/stderr display
+
+### Phase 2
+
+* hidden tests
+* paths
+* progress tracking
+* submission history
+
+### Phase 3
+
+* sandbox service (25104)
+* per-test isolation
+* memory enforcement
+* analytics dashboard
+
+### Phase 4
+
+* custom validators
+* generative tests
+* hints system
+
+---
+
+## 11. Local Deployment
+
+### Ports
+
+* Backend: 25101
+* PostgreSQL: 25102
+* Frontend: 25103
+* Sandbox: 25104 (optional)
+
+### Suggested Setup
+
+* docker-compose:
+
+  * postgres
+  * backend
+  * frontend
+  * sandbox (optional)
+
+---
+
+## 12. Key Design Decisions
+
+1. stdin/stdout execution model (initially)
+2. YAML-based problem definitions
+3. single-user first, multi-user later
+4. local execution → sandbox evolution
+5. modular execution engine (pluggable)
+
+---
+
+## 13. Risks & Considerations
+
+* even trusted code can:
+
+  * fork bomb
+  * consume memory
+  * hang indefinitely
+
+Mitigations:
+
+* timeout enforcement
+* memory caps
+* process isolation
+
+---
+
+## 14. Next Steps
+
+1. Define DB schema migrations
+2. Implement submission pipeline in Go
+3. Build minimal executor (subprocess)
+4. Create problem loader (YAML → DB)
+5. Build frontend editor + run button
+
+---
+
+## 15. Optional Enhancements
+
+* CLI client (`judge submit`)
+* offline SQLite mode
+* LLM-assisted hints
+* performance benchmarking
+* code diff history
+
+---
+
+End of Plan
