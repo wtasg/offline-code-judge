@@ -178,3 +178,28 @@ INSERT INTO problem_templates (problem_id, language, template_code) VALUES
 (5, 'go', $T$func solve(nums []int) int {
 	return 0
 }$T$);
+
+-- ── Interface & Templates: Problem 46 — Find All Anagrams in a String ───────
+
+UPDATE problems SET
+    interface_json = $JSON${"function_name":"solve","input_mode":"platform_wrapper","parser_version":1,"arguments":[{"name":"s","type":"string","line":0},{"name":"p","type":"string","line":1}],"return":{"type":"int[]","format":"space-separated"}}$JSON$::jsonb
+WHERE id = 46;
+
+INSERT INTO problem_templates (problem_id, language, template_code) VALUES
+(46, 'python', $T$def solve(s: str, p: str) -> list[int]:
+    # Return a list of all start indices of p's anagrams in s
+    return []$T$),
+(46, 'javascript', $T$function solve(s, p) {
+    // Return an array of all start indices of p's anagrams in s
+    return [];
+}$T$),
+(46, 'typescript_v6', $T$function solve(s: string, p: string): number[] {
+    // Return an array of all start indices of p's anagrams in s
+    return [];
+}$T$),
+(46, 'go', $T$func solve(s string, p string) []int {
+    // Return a slice of all start indices of p's anagrams in s
+    return nil
+}$T$)
+ON CONFLICT (problem_id, language) DO UPDATE SET template_code = EXCLUDED.template_code;
+

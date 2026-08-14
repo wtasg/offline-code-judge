@@ -30,11 +30,8 @@ Port plan: 25104 reserved for future sandbox container.
 Indexes on: submissions(problem_id), submissions(user_id),
             submission_results(submission_id), test_cases(problem_id),
             path_nodes(path_id), problem_templates(problem_id, language)
-Seed data: 5 problems (Two Sum, FizzBuzz, Reverse String, Valid Parentheses,
-           Maximum Subarray), each with visible + hidden test cases,
-           interface_json specifications, and templates across 4 languages
-           (Python, JavaScript, TypeScript, Go).
-           1 learning path "Beginner Basics" with 3 problems.
+Seed data: 46 problems total (including Two Sum, FizzBuzz, Reverse String, Valid Parentheses, Maximum Subarray, and Find All Anagrams in a String - ID 46), with visible + hidden test cases, interface_json specifications, and templates across 4 languages (Python, JavaScript, TypeScript, Go).
+           2 learning paths ("Beginner Basics", "LeetCode Classics").
            1 default user (id=1).
 
 4. BACKEND STATE (Go)

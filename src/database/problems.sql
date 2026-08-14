@@ -598,7 +598,18 @@ Phone digit map: 2→abc, 3→def, 4→ghi, 5→jkl, 6→mno, 7→pqrs, 8→tuv,
   1 1 1 2 2 3
   2
   ```
-- Output: `1 2`', 'medium', '{"n": {"min": 1, "max": 100000}, "k": {"min": 1, "max": 100000}}', '{"time_ms": 2000, "memory_mb": 128}')
+- Output: `1 2`', 'medium', '{"n": {"min": 1, "max": 100000}, "k": {"min": 1, "max": 100000}}', '{"time_ms": 2000, "memory_mb": 128}'),
+(46, 'Find All Anagrams in a String', 'Given two strings `s` and `p`, return an array of all the start indices of `p`''s anagrams in `s`.
+
+You may return the answer in **any order**.
+
+An **anagram** is a string formed by rearranging the characters of another string.
+
+**Implement:** `solve(s, p)` — return a list/array of starting 0-based indices.
+
+**Example:**
+- `solve("cbaebabacd", "abc")` → `[0, 6]`
+- `solve("abab", "ab")` → `[0, 1, 2]`', 'medium', '{"s_length": {"min": 1, "max": 30000}, "p_length": {"min": 1, "max": 30000}}', '{"time_ms": 2000, "memory_mb": 128}')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO test_cases (problem_id, input, output) VALUES
@@ -824,4 +835,20 @@ BEGIN
     INSERT INTO path_nodes (path_id, problem_id, order_index) VALUES (2, 43, (SELECT COALESCE(MAX(order_index), 0) + 1 FROM path_nodes WHERE path_id = 2)) ON CONFLICT DO NOTHING;
     INSERT INTO path_nodes (path_id, problem_id, order_index) VALUES (2, 44, (SELECT COALESCE(MAX(order_index), 0) + 1 FROM path_nodes WHERE path_id = 2)) ON CONFLICT DO NOTHING;
     INSERT INTO path_nodes (path_id, problem_id, order_index) VALUES (2, 45, (SELECT COALESCE(MAX(order_index), 0) + 1 FROM path_nodes WHERE path_id = 2)) ON CONFLICT DO NOTHING;
+    INSERT INTO path_nodes (path_id, problem_id, order_index) VALUES (2, 46, (SELECT COALESCE(MAX(order_index), 0) + 1 FROM path_nodes WHERE path_id = 2)) ON CONFLICT DO NOTHING;
 END $$;
+
+-- Test cases for Problem 46 (Find All Anagrams in a String)
+INSERT INTO test_cases (problem_id, input, output, is_hidden) VALUES
+(46, 'cbaebabacd
+abc', '0 6', FALSE),
+(46, 'abab
+ab', '0 1 2', FALSE),
+(46, 'abcdef
+xyz', '', FALSE),
+(46, 'a
+a', '0', FALSE),
+(46, 'aaaaa
+aa', '0 1 2 3', TRUE),
+(46, 'ab
+abc', '', TRUE);
