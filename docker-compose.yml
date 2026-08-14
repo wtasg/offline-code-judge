@@ -1,14 +1,15 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:18
     ports:
       - "25102:5432"
     environment:
       POSTGRES_USER: judge
       POSTGRES_PASSWORD: judge
       POSTGRES_DB: code_judge
+      PGDATA: /var/lib/postgresql/18/docker
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/18/docker
       - ./src/database/init.sql:/docker-entrypoint-initdb.d/01-init.sql
       - ./src/database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql
       - ./src/database/problems.sql:/docker-entrypoint-initdb.d/03-problems.sql

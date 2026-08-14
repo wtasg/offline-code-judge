@@ -1,4 +1,7 @@
-.PHONY: build up down restart logs test lint fmt clean migrate
+.PHONY: build up down restart logs test lint fmt clean db-shell backend-shell seed db-reset migrate migrate-down migrate-status
+
+db-reset:
+	docker compose down -v && docker compose up --build -d
 
 build:
 	docker compose build

@@ -8,7 +8,7 @@ A local, single-user programming problem judge system. Users solve programming
 problems, submit code in Python/JavaScript/TypeScript/Go, and get per-test-case
 verdicts. No authentication — single default user (id=1).
 
-Stack: Go 1.22 backend · PostgreSQL 16 · React 19 + Vite 8 + TypeScript frontend (Monaco Editor, Radix UI)
+Stack: Go 1.22 backend · PostgreSQL 18 · React 19 + Vite 8 + TypeScript frontend (Monaco Editor, Radix UI)
 Deployment: Docker Compose (3 containers)
 
 2. INFRASTRUCTURE STATE
