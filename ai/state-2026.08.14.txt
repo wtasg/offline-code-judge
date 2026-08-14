@@ -1,0 +1,120 @@
+STATE-2026.08.14: Offline Code Judge — Project & Execution State
+================================================================
+Date: 2026-08-14
+
+1. OVERVIEW
+-----------
+A local, single-user programming problem judge system. Users solve programming
+problems, submit code in Python/JavaScript/TypeScript/Go, and get per-test-case
+verdicts. No authentication — single default user (id=1).
+
+Stack: Go 1.22 backend · PostgreSQL 16 · React 19 + Vite 8 + TypeScript frontend (Monaco Editor, Radix UI)
+Deployment: Docker Compose (3 containers)
+
+2. INFRASTRUCTURE STATE
+-----------------------
+Container                        State     Port Mapping
+offline-code-judge-db-1          running   25102 → 5432   (healthy)
+offline-code-judge-backend-1     running   25101 → 25101
+offline-code-judge-frontend-1    running   25103 → 25103
+
+All three services build and start successfully via `docker compose up --build`.
+Database initializes on first run via init.sql + seed.sql + templates.sql mounted in docker-entrypoint-initdb.d.
+Frontend proxies /api requests to backend via Vite dev server.
+Port plan: 25104 reserved for future sandbox container.
+
+3. DATABASE STATE
+-----------------
+8 tables: users, problems, test_cases, submissions, submission_results,
+          paths, path_nodes, problem_templates
+Indexes on: submissions(problem_id), submissions(user_id),
+            submission_results(submission_id), test_cases(problem_id),
+            path_nodes(path_id), problem_templates(problem_id, language)
+Seed data: 5 problems (Two Sum, FizzBuzz, Reverse String, Valid Parentheses,
+           Maximum Subarray), each with visible + hidden test cases,
+           interface_json specifications, and templates across 4 languages
+           (Python, JavaScript, TypeScript, Go).
+           1 learning path "Beginner Basics" with 3 problems.
+           1 default user (id=1).
+
+4. BACKEND STATE (Go)
+---------------------
+Entry:     main.go — HTTP server, CORS, graceful shutdown
+Model:     model/model.go — Problem, TestCase, Submission, SubmissionResult,
+           Path, PathNode, ExecResult, Limits, ProblemTemplate
+Repos:     repository/problem.go, submission.go, path.go
+           Full CRUD + test-case queries, progress/activity aggregation, template CRUD
+Wrapper:   wrapper/wrapper.go — code generators for python, js, ts_v6, go
+           Generates entrypoint code parsing stdin and calling solve()
+Executor:  executor/executor.go + local.go
+           LocalExecutor — runs code via os/exec with context timeout
+           Languages: python3, node, tsx (typescript_v6), go (compiles then runs)
+Queue:     queue/queue.go — channel-based job queue, 2 workers
+Judge:     judge/judge.go — invokes wrapper generation per test case, runs test cases,
+           normalizes output, aggregates status (accepted/wrong_answer/time_limit/
+           runtime_error/compile_error)
+API:       api/router.go, problem.go, submission.go, path.go, progress.go, helpers.go
+
+Endpoints:
+  GET    /api/health
+  GET    /api/problems              — list (optional ?difficulty= filter)
+  POST   /api/problems              — create
+  GET    /api/problems/{id}         — detail (includes test cases & templates)
+  PUT    /api/problems/{id}         — update
+  DELETE /api/problems/{id}         — delete
+  GET    /api/problems/{id}/test-cases  — list test cases
+  POST   /api/problems/{id}/test-cases  — create test case
+  GET    /api/problems/{id}/templates   — list templates
+  PUT    /api/problems/{id}/templates/{language} — upsert template
+  DELETE /api/problems/{id}/templates/{language} — delete template
+  POST   /api/submissions           — submit code (async judging)
+  GET    /api/submissions/{id}      — get submission + results
+  GET    /api/problems/{id}/submissions — list submissions for problem
+  GET    /api/paths                 — list paths
+  POST   /api/paths                 — create path
+  GET    /api/paths/{id}            — detail with nodes and solved status
+  GET    /api/progress              — solved count, total, activity heatmap
+
+Build: `go build ./...` passes with zero errors.
+
+5. FRONTEND STATE (React + TypeScript)
+--------------------------------------
+Entry:     main.tsx — BrowserRouter + Radix Theme (dark, violet)
+Routing:   App.tsx — nav bar + Routes for /, /problems/:id, /paths, /dashboard
+Types:     types/index.ts — Problem, TestCase, Submission, SubmissionResult,
+           SubmissionDetail, PathSummary, PathNode, PathDetail, Progress, ProblemTemplate
+API:       api/client.ts — axios REST calls
+Stores:    stores/problemStore.ts — problems list, filter, current problem
+           stores/editorStore.ts — language, code, submit, poll results, templates auto-loading
+Pages:     pages/ProblemList.tsx — filterable problem table
+           pages/ProblemPage.tsx — split layout, Monaco editor with function signature hints, output panel
+           pages/Dashboard.tsx — solved stats, activity heatmap
+           pages/PathsPage.tsx — learning paths with progress
+Components: components/OutputPanel.tsx — submission status badge
+            components/TestResults.tsx — per-test-case result cards
+
+Styling: TailwindCSS v4 via @tailwindcss/vite plugin, Radix UI Themes.
+Build: `npx tsc --noEmit` passes with zero errors.
+
+6. RECENT COMPLETED WORK (Plan-03)
+----------------------------------
+- DB-Backed Template Caching (Phase 1): Created problem_templates table and CRUD endpoints. Auto-loads per-problem starter templates into Monaco Editor.
+- Platform-Managed solve() API (Phase 2): Standardized interface_json schema, added wrapper generator for python, js, ts_v6, go. Seeded problems updated with pure solve() contracts and rewritten descriptions.
+
+7. VERIFIED FUNCTIONALITY
+-------------------------
+✓ Docker Compose builds all images without errors (`docker compose up --build`)
+✓ All 3 containers start and remain healthy
+✓ Database initializes schema, templates, and seed data
+✓ Backend connects to database, starts queue workers
+✓ `go build ./...` passes with 0 errors
+✓ `npx tsc --noEmit` passes with 0 errors
+✓ GET /api/health returns {"status":"ok"}
+✓ GET /api/problems/1 returns templates for go/js/python/ts_v6
+
+8. KNOWN GAPS & NEXT STEPS
+--------------------------
+- End-to-end manual test suite for solve() submissions across all 4 languages.
+- Execution unsandboxed (runs via os/exec directly without containerization/sandbox).
+- Admin UI for editing problem templates & interface_json specifications.
+- Unit and integration test suite for backend and frontend.
